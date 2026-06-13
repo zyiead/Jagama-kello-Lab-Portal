@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clinical Lab Orders</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <style>
+      body {
+        font-family: "DM Sans", sans-serif;
+        background: #f0f4f3;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid #e2edeb;
+        border-radius: 14px;
+        padding: 16px;
+      }
+      .hidden {
+        display: none;
+      }
+      .toast {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: #105551;
+        color: #fff;
+        padding: 10px 14px;
+        border-radius: 8px;
+        display: none;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div id="toast" class="toast"></div>
+
+    <!-- ================= LOGIN ================= -->
+    <div id="loginBox" class="max-w-md mx-auto mt-10 card">
+      <h2 class="text-xl font-bold mb-3 text-[#105551]">Login</h2>
+
+      <input id="email" class="border p-2 w-full mb-2" placeholder="Email" />
+      <input
+        id="password"
+        type="password"
+        class="border p-2 w-full mb-2"
+        placeholder="Password"
+      />
+
+      <button
+        onclick="login()"
+        class="bg-[#105551] text-white w-full py-2 rounded"
+      >
+        Login
+      </button>
+    </div>
+
+    <!-- ================= APP ================= -->
+    <div id="app" class="hidden">
+      <header
+        class="bg-gradient-to-r from-[#105551] to-[#1a7a74] text-white p-6 text-center"
+      >
+        <h1 class="text-2xl font-bold">Clinical Lab Orders</h1>
+        <p class="text-sm text-green-100">Physician Lab Request Portal</p>
+
+        <button onclick="logout()" class="mt-2 text-sm underline">
+          Logout
+        </button>
+      </header>
+
+      <!-- TABS -->
+      <div class="bg-white border-b flex gap-6 px-6">
+        <button id="tabNew" onclick="switchTab('new')" class="py-3">
+          New Order
+        </button>
+        <button id="tabOrders" onclick="switchTab('orders')" class="py-3">
+          All Orders
+        </button>
+      </div>
+
+      <!-- ================= NEW ORDER ================= -->
+      <section id="viewNew" class="p-6 grid md:grid-cols-2 gap-6">
+        <!-- PATIENT -->
+        <div class="card">
+          <h2 class="font-bold mb-3 text-[#105551]">Patient Information</h2>
+
+          <input
+            id="patient_name"
+            class="border p-2 w-full mb-2"
+            placeholder="Full Name"
+          />
+          <input
+            id="patient_age"
+            type="number"
+            class="border p-2 w-full mb-2"
+            placeholder="Age"
+          />
+
+          <select id="patient_gender" class="border p-2 w-full mb-2">
+            <option>Male</option>
+            <option>Female</option>
+            <option>Other</option>
+          </select>
+
+          <input
+            id="patient_id"
+            class="border p-2 w-full mb-2"
+            placeholder="MRN / Patient ID"
+          />
+
+          <textarea
+            id="diagnosis"
+            class="border p-2 w-full"
+            placeholder="Diagnosis"
+          ></textarea>
+        </div>
+
+        <!-- LAB -->
+        <div class="card">
+          <h2 class="font-bold mb-3 text-[#105551]">Lab Investigations</h2>
+
+          <div id="tests" class="grid grid-cols-2 gap-2 text-sm"></div>
+
+          <textarea
+            id="notes"
+            class="border p-2 w-full mt-3"
+            placeholder="Notes"
+          ></textarea>
+
+          <select id="priority" class="border p-2 w-full mt-2">
+            <option>Routine</option>
+            <option>Urgent</option>
+            <option>STAT</option>
+          </select>
+
+          <input
+            id="ordered_by"
+            class="border p-2 w-full mt-2"
+            placeholder="Ordering Physician"
+          />
+
+          <button
+            onclick="createOrder()"
+            class="bg-[#105551] text-white w-full py-2 mt-3 rounded"
+          >
+            Submit Order
+          </button>
+        </div>
+      </section>
+
+      <!-- ================= ORDERS ================= -->
+      <section id="viewOrders" class="p-6 hidden">
+        <div id="list"></div>
+      </section>
+    </div>
+
+    <script>
+      /* ================= SUPABASE (FIXED) ================= */
+      const client = supabase.createClient(
+        "https://eqtmxjviqemuvpalfzkx.supabase.co",
+        "sb_publishable_W8AMDNXAB9TzM_oPd1jCWA_H79aot4j"
+      );
+
+      /* ================= AUTH ================= */
+      async function login() {
+        const { error } = await client.auth.signInWithPassword({
+          email: email.value,
+          password: password.value,
+        });
+
+        if (error) return toast(error.message);
+
+        showApp();
+      }
+
+      async function logout() {
+        await client.auth.signOut();
+        location.reload();
+      }
+
+      async function checkUser() {
+        const { data } = await client.auth.getUser();
+        if (data.user) showApp();
+      }
+
+      function showApp() {
+        document.getElementById("loginBox").classList.add("hidden");
+        document.getElementById("app").classList.remove("hidden");
+        load();
+      }
+
+      /* ================= UI ================= */
+      function toast(msg) {
+        const t = document.getElementById("toast");
+        t.innerText = msg;
+        t.style.display = "block";
+        setTimeout(() => (t.style.display = "none"), 2000);
+      }
+
+      function switchTab(t) {
+        document
+          .getElementById("viewNew")
+          .classList.toggle("hidden", t !== "new");
+        document
+          .getElementById("viewOrders")
+          .classList.toggle("hidden", t !== "orders");
+      }
+
+      /* ================= TESTS ================= */
+      const labTests = [
+        "CBC",
+        "ESR",
+        "Blood Glucose",
+        "HbA1c",
+        "Lipid Profile",
+        "LFT",
+        "RFT",
+        "Electrolytes",
+        "TSH",
+        "CRP",
+      ];
+
+      const box = document.getElementById("tests");
+      labTests.forEach((t) => {
+        box.innerHTML += `
+    <label class="flex gap-2 border p-1 rounded">
+      <input type="checkbox" value="${t}" class="cb">${t}
+    </label>
+  `;
+      });
+
+      /* ================= CREATE ================= */
+      async function createOrder() {
+        const { data } = await client.auth.getUser();
+        if (!data.user) return toast("Login required");
+
+        const selected = [...document.querySelectorAll(".cb:checked")].map(
+          (x) => x.value
+        );
+
+        const { error } = await client.from("lab_orders").insert([
+          {
+            user_id: data.user.id,
+            patient_name: patient_name.value,
+            patient_age: parseInt(patient_age.value || 0),
+            patient_gender: patient_gender.value,
+            patient_id: patient_id.value,
+            diagnosis: diagnosis.value,
+            investigations: selected.join(", "),
+            notes: notes.value,
+            priority: priority.value,
+            ordered_by: ordered_by.value,
+            status: "Pending",
+          },
+        ]);
+
+        if (error) return toast(error.message);
+
+        toast("Order Created");
+        load();
+        switchTab("orders");
+      }
+
+      /* ================= LOAD ================= */
+      async function load() {
+        const { data } = await client
+          .from("lab_orders")
+          .select("*")
+          .order("id", { ascending: false });
+
+        const list = document.getElementById("list");
+        list.innerHTML = "";
+
+        (data || []).forEach((o) => {
+          list.innerHTML += `
+      <div class="card mb-3">
+        <b>${o.patient_name}</b> (${o.patient_age})
+        <div>${o.diagnosis}</div>
+        <div>${o.investigations}</div>
+        <div>Status: ${o.status}</div>
+      </div>
+    `;
+        });
+      }
+
+      /* ================= INIT ================= */
+      checkUser();
+    </script>
+  </body>
+</html>
